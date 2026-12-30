@@ -1,6 +1,6 @@
-# neu-cn-thesis-skills
+# 东北大学硕博学位论文润色与格式检查工具包
 
-东北大学硕士、博士学位论文写作润色与格式检查工具包（Agent Skills + Python 离线检查脚本），适用于 Claude Code、Codex、Cursor、Antigravity 等支持 `SKILL.md` 的工具。
+面向东北大学硕士、博士研究生的学位论文写作辅助仓库（Agent Skills + Python 离线检查脚本），适用于 Claude Code、Codex、Cursor、Antigravity 等支持 `SKILL.md` 的工具。
 
 写毕业论文时，常见的问题其实就三件：AI 帮写的初稿容易套话多、改着改着把实验数字和引用改乱；通用提示词不知道东北大学 2026 版的具体格式要求（比如专硕扉页的“专业学位类别”、居中五号楷体页眉、图内文字不能大于五号字）；不同学科的论文写法差别很大，但学校论文库里并不是每篇入库论文格式都合格。
 
