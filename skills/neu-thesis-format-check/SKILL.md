@@ -2,20 +2,20 @@
 name: neu-thesis-format-check
 description: >-
   东北大学硕士（专业学位/学术学位）与博士学位论文官方硬格式规范（2026年6月版）、
-  学术图表视觉规范与离线自动化合规测试技能。适用于动笔前锁定学校硬性排版规范、
-  绘制或重绘学术插图与三线表，以及在单章定稿、统稿和盲审送审前运行
-  tools/neu-thesis-toolkit/neu_thesis_check.py 进行全维度 DOCX/SVG/PNG/PDF 只读体检。
+  学术图表视觉规范、可选去技术报告化文风门禁与离线自动化合规测试技能。
+  适用于动笔前锁定学校硬性排版规范、绘制或重绘学术插图与三线表，以及在单章定稿、
+  统稿和盲审送审前运行 tools/neu-thesis-toolkit/neu_thesis_check.py 执行全维度只读体检。
 ---
 
 # 东北大学硕博学位论文格式规范、图表美学与自动化门禁（2026年版）
 
-本技能沉淀自**东北大学研究生院《申请硕士学位相关表格材料（2026年版）》**中的官方排版打印规范与学位材料要求（条文第 1 节明确适用于申请硕士、博士学位人员），配套零第三方依赖、纯标准库的只读离线检测工具 `tools/neu-thesis-toolkit/neu_thesis_check.py`。
+本技能沉淀自**东北大学研究生院《申请硕士学位相关表格材料（2026年版）》**中的官方排版打印规范与学位材料要求（条文第 1 节明确适用于申请硕士、博士学位人员），配套纯标准库离线只读检测工具 `tools/neu-thesis-toolkit/neu_thesis_check.py`（支持硬格式检查、图表字号/DPI 检查、PDF 分页/目录核对以及可选学术文风检查 `--style` / `--style-strict`）。
 
 > **权威口径提醒**：若所在学院针对特定年份发布补充细则（例如博士摘要篇幅、旧版校名页眉模板、参考文献标点口径或特殊盲审封面），以东北大学研究生院及所在学院当年最新正式通知为准。
 
 ---
 
-## 核心四步工作流（定规 → 绘图制表 → 离线体检 → 终稿/盲审放行）
+## 核心四步工作流（定规 → 绘图制表 → 离线双检 → 独立四环节放行）
 
 ### 1. 动笔或统稿前锁定官方硬格式基线
 按需读取 [东北大学 2026 版硕博硬格式速查](./references/format-spec-neu-2026.md)（完整溯源条文见仓库 `docs/neu-official-rules-2026.md`）：
@@ -29,35 +29,37 @@ description: >-
 - 矢量图保留「可编辑文字 SVG」与「文字转轮廓 SVG」+ `>= 300 DPI` PNG；
 - 按 Word 实际排版宽度（`<= 156 mm`，绝不超 `160 mm` 版芯）换算后，图内最终印刷字号严格落在 **`7.0–9.5 pt`**（红线 `<= 10.5 pt`）。
 
-### 3. 运行离线自动化格式与写作体检（必跑只读门禁）
+### 3. 运行离线自动化格式与文风双体检（必跑只读门禁）
 每次章节精修、图表重绘、统稿更新域或盲审送审前，运行 `tools/neu-thesis-toolkit/neu_thesis_check.py`（纯标准库，**只读不修改原稿**）：
 
 ```powershell
-# 1) 专业学位硕士（默认）：DOCX + 可编辑 SVG 目录 + 同版 PDF 全维度检查
+# 1) 专业学位硕士：DOCX + 可编辑 SVG 目录 + 同版 PDF + 学术文风严格检查
 python tools/neu-thesis-toolkit/neu_thesis_check.py `
   "my-thesis/论文正本.docx" `
   --degree prof-master `
   --figures-dir "my-thesis/figures_editable" `
   --pdf "my-thesis/论文正本.pdf" `
+  --style-strict --strict `
   --json-out "reports/audit.json" `
   --md-out "reports/audit.md"
 
-# 2) 学术学位硕士 / 博士学位论文
-python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/学硕.docx" --degree acad-master --render-pdf
-python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/博士.docx" --degree acad-doctor --render-pdf
+# 2) 学术学位硕士 / 博士学位论文（可通过 --style-whitelist 补充本学科专属模型名）
+python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/学硕.docx" --degree acad-master --style --pdf "my-thesis/学硕.pdf"
+python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/博士.docx" --degree acad-doctor --style --style-whitelist "MyModelV2,DemoNet3" --pdf "my-thesis/博士.pdf"
 
 # 3) 兼容东大旧版“左校名+右章题”页眉模板 + 官方案例中文全角参考文献标点
 python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/论文.docx" --header-style template --ref-style neu-sample
 
 # 4) 盲审匿名副本终检（请务必在另存副本上检查，严禁覆盖实名定稿！）
-python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/论文_盲审版.docx" --blind-review --strict --md-out "reports/blind_audit.md"
+python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/论文_盲审版.docx" --blind-review --style-strict --strict --md-out "reports/blind_audit.md"
 ```
 
-### 4. 按四阶段门禁逐项清零告警并人工终检
+> **PDF 导出重要提醒**：`--render-pdf` 仅用于临时快速检查分页。在 Windows/WSL 环境下，若 LibreOffice 缺少 `libreoffice-math` 组件，**会把 DOCX 中的全部 OMML 公式渲染为空白且命令行仍返回退出码 0**。正式送审 PDF **务必使用原生 Word / WPS 导出**，并逐页抽查全部公式可见性与目录页码。
+
+### 4. 按四阶段门禁与独立四环节核验放行
 对照 [自动化测试门禁与修复 SOP](./references/audit-workflow-sop.md)：
-- 所有 `ERROR` 必须 100% 清零；
-- 逐项处理 `WARN`（或记录学院口径例外）；
-- 结合同版 PDF 在 Word / WPS 实机完成 5 项视觉与隐私终核后放行提交。
+- 格式与文风告警逐项处置（`ERROR` 必须 100% 清零，`STYLE_UNPARSED` 绝不静默忽略）；
+- 完成**工具检查、正文主表逐格零差异对账、独立文字风格复核（执笔者不单独自审自己重写的摘要与终章）、同版 PDF 公式与视觉实页核验**四环节后方可放行提交。
 
 ---
 
@@ -67,6 +69,6 @@ python tools/neu-thesis-toolkit/neu_thesis_check.py "my-thesis/论文_盲审版.
 |---|---|
 | 核对 2026 官方封面/扉页/版芯/页眉页脚/标题/图表/公式/文献/盲审硬规定 | [format-spec-neu-2026.md](./references/format-spec-neu-2026.md) |
 | 设计或重绘路线图、架构图、实验数据图、系统图与顶会级三线表 | [figures-and-tables-style.md](./references/figures-and-tables-style.md) |
-| 执行四阶段测试门禁、解读规则告警与盲审终检 SOP | [audit-workflow-sop.md](./references/audit-workflow-sop.md) |
+| 执行四阶段测试门禁、文风规则解读、PDF 公式核验与独立四环节放行 SOP | [audit-workflow-sop.md](./references/audit-workflow-sop.md) |
 | 查阅完整官方规范溯源文档（含 2026 学位申请材料枚举与评阅要点） | `docs/neu-official-rules-2026.md` |
-| 查阅离线工具全部 CLI 参数与 45+ 规则表 | `tools/neu-thesis-toolkit/README.md` |
+| 查阅离线工具全部 CLI 参数与完整规则表 | `tools/neu-thesis-toolkit/README.md` |

@@ -411,3 +411,34 @@ def test_neu_sample_period_ending_and_figure_caption_width_matching(tmp_path):
                      "--json-out", str(out), "--strict"]) == 1
     data = json.loads(out.read_text(encoding="utf-8"))
     assert any(x["code"] == "SVG_SIZE" and "图1.1" in x["location"] for x in data["issues"])
+
+
+def test_prose_caption_guard_wrapped_toc_and_omml_render_warning(tmp_path, monkeypatch):
+    # 1) 英文/中文散文句（如 Fig. 1.1 shows ... / 表1.1 汇总...。）不应误判为题注
+    prose = (p("Fig. 1.1 shows the overall pipeline clearly.")
+             + p("Table 1.1 summarizes the evaluation protocol.")
+             + p("表1.1 汇总了各基线模型的对比结果。"))
+    path = document(tmp_path, extra=prose + equation("(1.1)"))
+    codes = inspect(path)
+    assert not ({"CAPTION_FORMAT", "CAPTION_PAIR", "CAPTION_NUMBER"} & codes)
+
+    # 2) PDF 目录支持折行条目与无引导点全宽章行
+    items = []
+    pdf.inspect_pages(items, [
+        "目录\n第1章 绪论 1\n1.1 面向复杂工况的\n多目标预测方法……2\n－I－",
+        "第1章 绪论\n正文\n－1－",
+        "1.1 面向复杂工况的多目标预测方法\n正文\n－2－",
+    ])
+    assert not any(x["code"] == "PDF_TOC" for x in items)
+
+    # 3) --render-pdf 渲染含 OMML 公式的 DOCX 时提示 PDF_FORMULA_CHECK
+    monkeypatch.setattr(pdf.shutil, "which", lambda x: x)
+    def fake_cmd(args):
+        if "--convert-to" in args:
+            Path(args[-1]).with_suffix(".pdf").write_bytes(b"%PDF")
+        return "目录\n－I－\f第1章 绪论\n正文\n－1－\f"
+    monkeypatch.setattr(pdf, "command", fake_cmd)
+    out = tmp_path / "render_audit.json"
+    assert cli.main([str(path), "--render-pdf", "--json-out", str(out)]) == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert any(x["code"] == "PDF_FORMULA_CHECK" and x["severity"] == "INFO" for x in data["issues"])

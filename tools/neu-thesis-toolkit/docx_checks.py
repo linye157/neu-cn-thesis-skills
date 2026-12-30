@@ -520,7 +520,14 @@ def check_docx(path, items, degree, header_style="2026", ref_style="gb7714", bli
                              "黑体", "center" if level == 1 else "left")
                 continue
             cap = CAPTION.match(t)
-            if cap and not re.match(r"(?:所示|可知|展示|给出|说明|中|为|是)", t[cap.end():]):
+            if (cap
+                    and not re.search(r"[。！？；]", t)
+                    and not re.match(
+                        r"\s*(?:所示|可知|展示|给出|说明|显示|汇总|对比|列出|表明|可见|呈现|揭示|验证|"
+                        r"中|为|是|的|所列|在|以|与|对|按|从|将|"
+                        r"(?:shows?|presents?|summarizes?|compares?|lists?|illustrates?|"
+                        r"demonstrates?|reports?|gives?|depicts?|displays?)\b)",
+                        t[cap.end():], re.I)):
                 prefix, ch, sep, index = cap.groups()
                 ch = ch.upper()
                 kind = "表" if prefix in ("表", "续表") or prefix.lower() == "table" else "图"

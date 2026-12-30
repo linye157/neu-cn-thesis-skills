@@ -4,6 +4,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+from statistics import median
 import sys
 
 from exemplar_screener import TIERS
@@ -11,38 +12,56 @@ from toolkit_common import check_outputs, degree, run_cli, write_text
 
 GUIDE = """# 学科写作指南
 
-仅从已授权阅读的标杆中归纳规律，标明样本数量和适用边界。每项用自己的话填写。
+仅从已授权实页对读的标杆中归纳规律，标明有效样本数和适用边界。每项用自己的话填写，严禁摘抄原论文正文。
 
-## 章名公式
+## 一、三栏口径区分（禁止混用）
+|口径层级|依据来源|示例条文|
+|---|---|---|
+|学校 2026 硬规定|东北大学研究生院 2026 版官方格式文件|版芯 160×247 mm、双语五号题注、图内字号 <=10.5 pt|
+|标杆实测观察|本方向 A 级标杆实页抽查（标明有效样本数）|待填写（如摘要与终章数字密度中位数、常见章数）|
+|个人编辑门槛|作者自定润色与去报告化标准|待填写（如摘要/终章净数字上限、英文摘要逐项回译）|
+
+## 二、一页研究对应表（动笔或重写前先填）
+|核心研究内容|1.3 提出什么困难与设计思路|核心章证据落点|终章总结（获得什么认识）|终章展望（缺失条件 + 可检验办法）|
+|---|---|---|---|---|
+|研究内容 1|待填写|第 3 章|待填写|待填写|
+|研究内容 2|待填写|第 4 章|待填写|待填写|
+|研究内容 3（如有）|待填写|第 5 章|待填写|待填写|
+|系统/工程验证（如有，单独收束）|待填写|系统章|待填写|待填写|
+
+## 三、叙事区与实验区分离规则
+- **叙事区（摘要、1.3 研究内容、章首引言、本章小结、总结与展望）**：重研究问题、设计选择与凝练认识；不堆砌实验分母、多组升降数字、p 值、置信区间或单测通过数，也不在小结/终章重复抄写实验成绩单。
+- **实验区（方法、实验设置、结果分析、章末局限讨论）**：图表分析遵循“总判断 → 关键分层或反例 → 有依据的解释”，禁止按表格行逐格顺读全部小数；外推局限集中至章末独立讨论段，避免句号后附加“（注：……）”补丁括号。
+- **英文摘要回译核对**：与中文逐项对齐主体、动作、对象、证据强度与否定范围。
+
+## 四、章名公式与论证结构
 - 方法章的研究对象、限定条件、方法与目标如何排列？
-- 实验章和系统章各回答哪些问题？怎样承接上一章？
+- 前一章遗留的未解问题如何自然引出下一章？
+- 实验章与系统章各自回答哪些问题？
 
-## 论证结构
-- 章首问题 → 假设与条件 → 方法 → 对照证据 → 局限 → 章末衔接
-- 指标定义、比较基准、统计不确定性、失效案例和适用范围
-
-## 术语表
+## 五、术语表
 |中文术语|英文全称|缩写|符号与单位|禁用混称|
 |---|---|---|---|---|
 |待补充|||||
 
-## 去除空泛表述
-|常见空话|缺少的证据|本学科改写模板|
+## 六、本学科去报告化与空泛表述改写
+|常见病灶|问题所在|本学科改写模板|
 |---|---|---|
-|效果显著|基准、条件、量值与误差|在指定条件下，与基准比较，报告指标变化及不确定性。|
+|效果显著|缺统计检验或对照条件|在指定协议下与基线比较，有检验支撑时才写“统计显著”|
+|句号后补丁括号|把协议说明当免责补丁贴在结论后|改变结论含义的短限定融入正文，外推限制集中入章末讨论|
 
-严禁补造数据。保留不能由现有证据回答的问题。
+严禁补造数据或无独立消融时将推测写成确定因果。保留不能由现有证据回答的问题。
 """
 
 BLUEPRINT = """# 学科图表设计
 
 ## 核心插图
-为研究流程、方法结构、结果对比和误差分析各填写用途、阅读顺序、输入输出、
-图例、配色、灰度辨识、坐标单位、误差线含义与双语图题。记录实际排版宽度与最小字号。
+结合标杆 PDF 实页抽查，为研究路线图、方法结构图、实验对比图、误差/案例图与系统图分别填写用途、阅读顺序、输入输出、
+图例、低饱和配色、灰度辨识、坐标单位、误差线含义与双语图题。记录 Word 实际排版宽度与按宽度折算后的最小/最大字号（<=10.5 pt）。
 
 ## 实验主表
 填写样本范围、基线、分组、指标方向及单位、统计口径、有效位数与缺失值标识。
-采用三线表，说明最优值标记、显著性检验和脚注。列出每张表对应的论点与证据来源。
+采用规范三线表（顶底线 1.5 pt、栏目线 0.5–0.75 pt、无竖线），说明最优值标记、显著性检验与表注。列出每张表对应的论点与证据来源，润色前后须逐格核对零差异。
 """
 
 
@@ -60,6 +79,18 @@ def patterns(titles):
     return "、".join(f"{k}（{v}）" for k, v in labels.most_common()) or "待精读"
 
 
+def _density_line(rows, status_key, net_key, density_key, label):
+    valid = [r for r in rows if r.get(status_key) == "ok" and isinstance(r.get(net_key), int)]
+    invalid = len(rows) - len(valid)
+    if not valid:
+        return f"- {label}：暂无可验证样本（须实页打开标杆 PDF 人工核查，严禁将空抽样本计作 0）"
+    nets = [r[net_key] for r in valid]
+    dens = [float(r.get(density_key, 0.0)) for r in valid]
+    note = f"；另有 {invalid} 篇抽取不完整已剔除统计，须实页复核" if invalid else ""
+    return (f"- {label}（有效样本 {len(valid)}/{len(rows)}）：净数字 {min(nets)}–{max(nets)}（中位数 {median(nets):g}），"
+            f"每百字符 {min(dens):.2f}–{max(dens):.2f}（中位数 {median(dens):.2f}）{note}")
+
+
 def profile(path):
     rows = []
     if path:
@@ -69,11 +100,20 @@ def profile(path):
                                                  r.get("tier") in TIERS for r in rows):
             raise ValueError("筛选报告缺少有效的 results 或 tier")
     selected = [r for r in rows if r["tier"] == TIERS[0]]
-    result = ["# 标杆量化分布", "", f"入选 {len(selected)} 篇。仅归纳结构，样本规律须经目视复核。", ""]
+    result = ["# 标杆量化分布", "",
+              f"入选 {len(selected)} 篇 A 级标杆。仅归纳客观分布，叙事写法与视觉质量须实页对读 PDF 复核。", ""]
     for key, name in [("pages", "页数"), ("chapter_count", "章数"), ("figures", "图数"),
                       ("tables", "表数"), ("max_reference", "参考文献最大序号")]:
         values = [r[key] for r in selected if isinstance(r.get(key), int)]
         result.append(f"- {name} " + (f"{min(values)}–{max(values)}" if values else "待统计"))
+    result += ["", "## 叙事区数字密度基线（仅统计抽取状态为 ok 的 A 级标杆）", ""]
+    if selected:
+        result.append(_density_line(selected, "abstract_extract_status", "abstract_num_net",
+                                    "abstract_num_per_100", "中文摘要"))
+        result.append(_density_line(selected, "conclusion_extract_status", "conclusion_num_net",
+                                    "conclusion_num_per_100", "终章总结与展望"))
+    else:
+        result.append("- 待补充（请先筛选标杆并实页核对摘要与终章）")
     titles = [t for r in selected if isinstance(r.get("chapters"), list)
               for t in r["chapters"] if isinstance(t, str)]
     result += ["", "## 典型章标题模式", "", patterns(titles), "", "## 页眉样式", ""]
@@ -114,20 +154,21 @@ def execute(argv):
         p.error("请提供至少一个有效关键词")
     skill = f"""---
 name: {slug}
-description: "在本地精修本方向学位论文、规划章节及图表时使用，结合个人领域规范与东北大学通用要求。"
+description: "在本地起草或精修本方向学位论文、核对叙事区与实验区分工及图表规范时使用，结合个人领域规律与东北大学 2026 通用要求。"
 ---
 
 # 个人学科写作风格
 
-- 研究方向 {a.topic}
-- 学位 {a.degree}
-- 学科 {a.discipline}
-- 关键词 {'、'.join(keywords)}
+- 研究方向：{a.topic}
+- 学位类型：{a.degree}
+- 所在学科：{a.discipline}
+- 核心关键词：{'、'.join(keywords)}
 
-1. 查看[标杆分布](references/exemplar-profile.md)，核对样本范围和红线。仅精读获授权的本地标杆。
-2. 结合[写作指南](references/domain-style-guide.md)和[图表规范](references/figure-table-blueprint.md)归纳本学科习惯。禁止摘抄正文。
-3. 与 neu-thesis-polish 协作，按证据链精修段落，保持术语一致，不补造结果。
-4. 调用 neu-thesis-format-check 核对学位类型、双语题注、参考文献和盲审要求。冲突时以本届正式规定为准。
+## 使用流程
+1. 查看[标杆分布](references/exemplar-profile.md)，核对有效样本数、叙事区数字密度与反面教材红线；仅实页精读已获授权的本地标杆 PDF，禁止凭残缺摘录下结论。
+2. 涉及正文起草或重构时，必读[写作指南](references/domain-style-guide.md)与[图表规范](references/figure-table-blueprint.md)，先填写一页研究对应表，严格区分“学校硬规定 / 标杆实测观察 / 个人编辑门槛”，严禁摘抄原论文正文。
+3. 与 `neu-thesis-polish` 协同：落实叙事区（摘要/研究内容/小结/终章）与实验区分流，不堆砌成绩单、不打句号后补丁括号、不逐格顺读表格，同时锁定正文主表与冻结实验事实零篡改。
+4. 调用 `neu-thesis-format-check` 及 `neu_thesis_check.py --style-strict --strict` 执行格式与文风双检，并通过原生 Word/WPS 导出 PDF 核验公式与目录；执笔者不单独终审自己重写的摘要与终章。冲突时以学校当年正式规定为准。
 """
     files = {root/"SKILL.md": skill, refs/"exemplar-profile.md": profile(a.screening_json),
              refs/"domain-style-guide.md": GUIDE, refs/"figure-table-blueprint.md": BLUEPRINT}

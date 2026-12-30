@@ -2,11 +2,13 @@
 import argparse
 from collections import Counter
 from pathlib import Path
+import re
 import sys
 
 from docx_checks import check_docx
 from figure_checks import check_directory
 from pdf_checks import check_pdf, inspect_pages, render_pages
+from style_checks import check_style
 from toolkit_common import RULES, cell, check_outputs, degree, reports, run_cli
 
 
@@ -20,6 +22,10 @@ def execute(argv):
     parser.add_argument("--blind-review", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--strict-ai", action="store_true")
+    parser.add_argument("--style", action="store_true", help="启用可选学术文风与去技术报告化只读检查")
+    parser.add_argument("--style-strict", action="store_true", help="启用严格学术文风门禁（命中风格告警即返回 1）")
+    parser.add_argument("--style-whitelist", action="append", default=[],
+                        help="补充本学科模型/指标白名单（可重复传参或逗号分隔，如 ResNet-50,MyModelV2）")
     parser.add_argument("--figures-dir", type=Path)
     pdf = parser.add_mutually_exclusive_group()
     pdf.add_argument("--pdf", type=Path)
@@ -37,18 +43,30 @@ def execute(argv):
     check_outputs([args.json_out, args.md_out], inputs)
     items = []
     widths = check_docx(path, items, args.degree, args.header_style, args.ref_style, args.blind_review)
+    style_stats = None
+    if args.style or args.style_strict:
+        whitelist = [tok.strip() for raw in args.style_whitelist
+                     for tok in re.split(r"[,，;；\s]+", raw) if tok.strip()]
+        style_stats = check_style(path, items, strict=args.style_strict, degree=args.degree,
+                                  extra_whitelist=whitelist)
     if args.figures_dir:
         check_directory(items, args.figures_dir, widths)
     if args.pdf:
         check_pdf(items, args.pdf)
     if args.render_pdf:
-        inspect_pages(items, render_pages(path))
+        inspect_pages(items, render_pages(path, items=items))
     counts = Counter(x["severity"] for x in items)
-    failed = bool(counts["ERROR"] or (args.strict and counts["WARN"]) or
-                  (args.strict_ai and any(x["code"] == "AI_STYLE" for x in items)))
+    failed = bool(
+        counts["ERROR"]
+        or (args.strict and counts["WARN"])
+        or (args.style_strict and any(x["severity"] == "WARN" and x["code"].startswith("STYLE_") for x in items))
+        or (args.strict_ai and any(x["code"] == "AI_STYLE" for x in items))
+    )
     summary = {level: counts[level] for level in ("ERROR", "WARN", "INFO")}
     data = dict(version=RULES["version"], degree=args.degree, header_style=args.header_style,
                 ref_style=args.ref_style, summary=summary, issues=items, failed=failed)
+    if style_stats is not None:
+        data["style"] = style_stats
     md = ["# 论文体检", "", " / ".join(f"{k} {v}" for k, v in summary.items()), "",
           "|级别|规则|位置|说明|", "|---|---|---|---|"]
     for row in items:

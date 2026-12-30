@@ -335,3 +335,40 @@ def test_scaffold_accepts_comma_separated_keywords(tmp_path):
     assert scaffold.main(argv) == 0
     skill_text = (tmp_path / "neu-demo" / "SKILL.md").read_text(encoding="utf-8")
     assert "词一、词二、词三" in skill_text
+
+
+def test_screener_narrative_density_extraction_quality_and_general_profile(tmp_path):
+    # 1) 完整摘要 + 完整零数字终章 -> ok，且一般学科 profile=general 不因缺消融/公式扣分
+    clean_pages = [
+        "学术学位硕士学位论文",
+        "摘要\n" + "本文研究制度演进与治理机制设计，系统分析组织协同逻辑。" * 30 + "\n关键词：治理；机制",
+        "Abstract\nKey words: governance; mechanism",
+        "目录\n第1章 绪论……1\n第2章 理论基础……5\n第3章 案例分析……15\n第4章 机制设计……35\n第5章 总结与展望……55",
+        "图1.1 示例\nFig. 1.1 Example\n表2.1 示例\nTable 2.1 Example",
+        *(["第3章 案例分析\n正文内容"] * 70),
+        "第5章 总结与展望\n" + "本文总结了多主体协同治理的主要认识，并指出后续跨区域实证检验方向。" * 6,
+        "参考文献\n[60] 示例.",
+    ]
+    row_eng = screen.score(screen.metrics(clean_pages), profile="engineering")
+    row_gen = screen.score(screen.metrics(clean_pages), profile="general")
+    assert row_eng["score"] == 93 and row_gen["score"] == 100
+    assert row_gen["abstract_extract_status"] == "ok" and row_gen["abstract_num_net"] == 0
+    assert row_gen["conclusion_extract_status"] == "ok" and row_gen["conclusion_num_net"] == 0
+    assert not row_gen["extraction_warnings"]
+
+    # 2) 终章缺失或混入科学计数表格时标出异常，且 skill_scaffold 不将空抽样本计作 0
+    polluted_pages = list(clean_pages)
+    polluted_pages[-2] = "第5章 总结与展望\n" + "结果见下表 1.2e-05 2.3e-04 4.5e-03。" * 8
+    row_bad = screen.score(screen.metrics(polluted_pages), profile="general")
+    assert row_bad["conclusion_extract_status"] == "suspect_polluted"
+    assert row_bad["extraction_warnings"]
+
+    report = tmp_path / "screening.json"
+    report.write_text(json.dumps({"results": [row_gen, row_bad]}, ensure_ascii=False), encoding="utf-8")
+    assert scaffold.main(["--skill-name", "neu-gov", "--topic", "治理机制", "--degree", "acad-master",
+                          "--discipline", "示例学院", "--keywords", "治理", "--screening-json", str(report),
+                          "--out-dir", str(tmp_path)]) == 0
+    prof = (tmp_path / "neu-gov" / "references" / "exemplar-profile.md").read_text(encoding="utf-8")
+    guide = (tmp_path / "neu-gov" / "references" / "domain-style-guide.md").read_text(encoding="utf-8")
+    assert "有效样本 1/2" in prof and "抽取不完整已剔除统计" in prof
+    assert "一页研究对应表" in guide and "三栏口径区分" in guide

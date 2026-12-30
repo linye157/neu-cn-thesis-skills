@@ -13,8 +13,8 @@
 ## 1. 论文格式与写作检查
 
 ```sh
-python tools/neu-thesis-toolkit/neu_thesis_check.py workspace/sample.docx --degree prof-master --figures-dir workspace/figures --pdf workspace/sample.pdf --json-out workspace/audit.json --md-out workspace/audit.md
-python tools/neu-thesis-toolkit/neu_thesis_check.py --docx workspace/sample.docx --degree acad-doctor --blind-review --strict --strict-ai
+python tools/neu-thesis-toolkit/neu_thesis_check.py workspace/sample.docx --degree prof-master --figures-dir workspace/figures --pdf workspace/sample.pdf --style-strict --strict --json-out workspace/audit.json --md-out workspace/audit.md
+python tools/neu-thesis-toolkit/neu_thesis_check.py --docx workspace/sample.docx --degree acad-doctor --blind-review --style --style-whitelist ResNet-50,MyModelV2 --strict --strict-ai
 python tools/neu-thesis-toolkit/neu_thesis_check.py workspace/sample.docx --render-pdf --header-style template --ref-style neu-sample
 ```
 
@@ -33,7 +33,9 @@ DOCX 用位置参数或 `--docx` 指定一次。默认检查 Word 包内的文�
 |--ref-style gb7714 或 neu-sample|默认 gb7714，分别按半角标点和校样中英文分流检查|
 |--blind-review|检查身份字段、邮箱及可能泄露身份的后置部分|
 |--figures-dir 目录|递归读取可编辑 SVG 与 PNG，优先按同名嵌入图片宽度、次按 `图X.Y` 图号匹配排版宽度估算|
-|--pdf 文件 或 --render-pdf|互斥。读取已有 PDF 或用临时副本和独立 LibreOffice 配置渲染。Windows 找不到本地程序时尝试 WSL 内的 soffice，仍需本机 pdftotext|
+|--pdf 文件 或 --render-pdf|互斥。读取已有 PDF 或用临时副本和独立 LibreOffice 配置渲染。Windows 找不到本地程序时尝试 WSL 内的 soffice，仍需本机 pdftotext。注意：WSL/Linux LibreOffice 若缺 libreoffice-math 可能将 OMML 公式渲染为空白，正式送审 PDF 务必由原生 Word/WPS 导出并目视抽检公式页|
+|--style / --style-strict|可选学术文风与去技术报告化检查（默认关闭）。`--style` 输出 INFO 提示；`--style-strict` 升级为 WARN 且命中即返回 1，同时在 JSON 中输出 `style` 分区统计|
+|--style-whitelist 词表|补充本学科模型或指标白名单（可重复或逗号分隔），避免自定义型号名被误计为实验数字|
 |--json-out 文件、--md-out 文件|可单独或同时输出|
 |--strict|有 WARN 也返回 1|
 |--strict-ai|命中 AI_STYLE 即返回 1，记录仍保持 INFO。其他 INFO 不触发失败|
@@ -70,8 +72,11 @@ DOCX 用位置参数或 `--docx` 指定一次。默认检查 Word 包内的文�
 |SVG_SIZE、SVG_OUTLINE|WARN / INFO|按实际排版宽度换算字号，建议 6.0–10.5 pt。无可见文本需人工复核|
 |PNG_LOW、PNG_DPI|ERROR / WARN|像素宽 × 25.4 ÷ 排版毫米数，低于 150 报错，150 至不足 200 告警|
 |PDF_NUM|ERROR / WARN|印刷页码跳号或次序异常报错，页码无法提取时告警|
-|PDF_TOC|WARN|仅从前置罗马区中有目录标识或引导点的页面解析目录，与正文页码比对|
-|PDF_BREAK、PDF_ABSTRACT|WARN / INFO|孤题、图表或双语题注跨页风险，摘要页数提示|
+|PDF_TOC|WARN|仅从前置罗马区中有目录标识或引导点的页面解析目录（支持过长折行条目与无引导点全宽章行），与正文页码比对|
+|PDF_BREAK、PDF_ABSTRACT、PDF_FORMULA_CHECK|WARN / INFO|孤题、图表或双语题注跨页风险，摘要页数提示，以及 LibreOffice 临时渲染 OMML 公式可见性提醒|
+|STYLE_UNPARSED|INFO / WARN|（启用 `--style` 时）摘要、主要研究内容、终章或空本章小结缺失/无法解析，严格模式下绝不静默放行|
+|STYLE_ABSTRACT、STYLE_CONCLUSION|INFO / WARN|（启用 `--style` 时）叙事区双口径数字超载、p 值/置信区间、连续升降串、测试通过项数及终章中文数词复述成绩|
+|STYLE_DEFENSIVE、STYLE_TABLE_READOUT、STYLE_REPEAT_OR_LIST|INFO / WARN|（启用 `--style` 时）句号后“（注：…）”补丁括号、免责协议括号、逐格顺读相邻表格同行小数、跨区重复成绩单及绪论基线清单|
 
 **人工复核重点**
 
@@ -106,12 +111,12 @@ python tools/neu-thesis-toolkit/neu_portal_search.py --from-json workspace/candi
 ## 3. 本地 PDF 分层初筛
 
 ```sh
-python tools/neu-thesis-toolkit/exemplar_screener.py --pdf-dir workspace/papers --degree auto --json-out workspace/screening_report.json --md-out workspace/screening_report.md --copy-to workspace/curated
+python tools/neu-thesis-toolkit/exemplar_screener.py --pdf-dir workspace/papers --degree auto --profile engineering --json-out workspace/screening_report.json --md-out workspace/screening_report.md --copy-to workspace/curated
 ```
 
-必填 --pdf-dir 只扫描指定目录的直接子文件。--degree auto（默认）、master 或 doctor 决定评分口径，不过滤论文。无法识别学位时按硕士估算。--json-out 和 --md-out 默认写当前目录的 screening_report.json 和 screening_report.md。默认不移动或复制，显式 --copy-to 创建三层子目录和 INDEX.md。
+必填 --pdf-dir 只扫描指定目录的直接子文件。--degree auto（默认）、master 或 doctor 决定评分口径，不过滤论文。无法识别学位时按硕士估算。--profile engineering（默认）检查消融实验与编号公式；经管、文法或纯设计类论文可使用 `--profile general` 免除此两项扣分。--json-out 和 --md-out 默认写当前目录的 screening_report.json 和 screening_report.md。默认不移动或复制，显式 --copy-to 创建三层子目录和 INDEX.md。
 
-JSON 的 results 数组按层级与分数排列。每篇记录文件名、字节数、页数、学位标记、目录错误、摘要汉字数、英文关键词格式、章名与章数、图表双语数量和配对率、编号公式数、参考文献最大序号、消融及系统章标记、页眉抽样、扣分和红线。配对率按相同章号与序号的中英文题注匹配数除以中文题注数，无中文题注时为空。
+JSON 的 results 数组按层级与分数排列。每篇记录文件名、字节数、页数、学位标记、目录错误、摘要汉字数、英文关键词格式、章名与章数、图表双语数量和配对率、编号公式数、参考文献最大序号、消融及系统章标记、页眉抽样、**中文摘要与终章抽取状态（`ok` / `empty` / `title_only` / `suspect_polluted`）及双口径数字密度**、扣分和红线。配对率按相同章号与序号的中英文题注匹配数除以中文题注数，无中文题注时为空。
 
 |维度|从 100 分扣除的项目|
 |---|---|
@@ -131,10 +136,10 @@ python tools/neu-thesis-toolkit/skill_scaffold.py --skill-name neu-example --top
 
 --skill-name、--topic、--degree、--discipline、--keywords 必填。名称只允许小写字母、数字和分词短横线，最长 64 字符。学位同体检工具。关键词可分词或用引号括起。--screening-json 可省略，未提供时生成待填写的分布表。--out-dir 默认 local-skills。已有目录默认拒绝写入，--force 只替换以下四个文件，保留无关内容。使用前备份手工修改。
 
-- SKILL.md 包含元信息、适用场景和与 neu-thesis-polish、neu-thesis-format-check 的协作步骤。
-- references/exemplar-profile.md 汇总 A 层的页数、章数、章名类型、图表与文献规模、页眉，以及 C 层红线。
-- references/domain-style-guide.md 用于填写论证结构、章名公式、术语及空泛表述改写。
-- references/figure-table-blueprint.md 用于细化插图和实验主表规范。
+- SKILL.md 包含元信息、适用场景、实页对读要求与和 neu-thesis-polish、neu-thesis-format-check 的协作步骤。
+- references/exemplar-profile.md 汇总 A 层的页数、章数、章名类型、图表与文献规模、有效样本的摘要/终章数字密度中位数（自动剔除抽取残缺样本并提示复核）、页眉，以及 C 层红线。
+- references/domain-style-guide.md 预置三栏口径区分表、一页研究对应表、叙事区与实验区分离规则、章名公式、术语表与去报告化改写模板。
+- references/figure-table-blueprint.md 用于细化插图和实验主表规范及润色前后逐格零差异核对要求。
 
 生成器不读取原论文 PDF，也不复制论文正文。仅使用经核准的本地筛选报告，按样本归纳规律。不得公开个人材料或粘贴受版权保护的长段文字。
 
