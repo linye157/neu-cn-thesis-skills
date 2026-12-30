@@ -1,0 +1,19 @@
+{
+  "version": "2026-06",
+  "degrees": {
+    "prof-master": {"level": "硕士", "field": "专业学位类别", "zh": [500, 1200], "en": [200, 700]},
+    "acad-master": {"level": "硕士", "field": "学科门类", "zh": [500, 1200], "en": [200, 700]},
+    "acad-doctor": {"level": "博士", "field": "学科门类", "zh": [1000, 3000], "en": [400, 1500]},
+    "prof-doctor": {"level": "博士", "field": "专业学位类别", "zh": [1000, 3000], "en": [400, 1500]}
+  },
+  "aliases": {"professional": "prof-master", "academic": "acad-master", "doctor": "acad-doctor"},
+  "heading_pt": [22, 16, 14, 12],
+  "body_pt": 12,
+  "body_spacing_twips": 440,
+  "small_pt": 10.5,
+  "max_width_mm": 160,
+  "svg_font_pt": [6.0, 10.5],
+  "png_dpi": [150, 200],
+  "table_outer_sz": 12,
+  "table_header_sz": [4, 8]
+}

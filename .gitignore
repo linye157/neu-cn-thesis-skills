@@ -1,0 +1,52 @@
+# ==============================================================================
+# neu-cn-thesis-skills .gitignore
+# 严防误提交个人未发表学位论文、从校库下载的他人论文 PDF、本地专属 Skill 与审阅报告
+# ==============================================================================
+
+# --- 个人论文与范文原文（绝对不要提交到公开仓库！）---
+*.pdf
+*.doc
+*.docx
+*.wps
+*.caj
+*.kdh
+*.nh
+
+# --- 本地下载、检索缓存、个人定制 Skill 与工作区 ---
+workspace/
+downloads/
+exemplars/
+local-skills/
+my-thesis/
+reports/
+audit_reports/
+*.audit.json
+*.audit.md
+candidates.json
+candidates.md
+screening_report.json
+screening_report.md
+
+# --- Python 与测试缓存 ---
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# --- 编辑器与操作系统杂项 ---
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+*.swp
+*.tmp
+.vscode/
+.idea/
